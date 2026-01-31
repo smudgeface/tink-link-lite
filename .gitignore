@@ -12,3 +12,8 @@
 *.hex
 *.lss
 *.sym
+
+# User-specific files
+data/wifi.json
+implementation-plan.md
+.vscode/
