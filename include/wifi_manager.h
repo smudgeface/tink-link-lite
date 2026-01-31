@@ -89,9 +89,9 @@ private:
     unsigned long _retryDelayMs;
     unsigned long _lastRetryTime;
 
-    static const unsigned long CONNECT_TIMEOUT_MS = 30000;
-    static const int MAX_RETRIES = 3;
-    static const unsigned long BASE_RETRY_DELAY_MS = 30000;  // 30s, 60s, 120s
+    static const unsigned long CONNECT_TIMEOUT_MS = 15000;   // 15 seconds
+    static const int MAX_RETRIES = 2;                        // 2 retries = 3 total attempts
+    static const unsigned long BASE_RETRY_DELAY_MS = 5000;   // 5s, 10s delays
 
     APConfig _apConfig;
     StateChangeCallback _stateCallback;
