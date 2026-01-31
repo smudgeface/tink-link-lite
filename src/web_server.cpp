@@ -59,6 +59,9 @@ void WebServer::setupRoutes() {
     _server->on("/api/debug/simulate", HTTP_POST,
         [this](AsyncWebServerRequest* request) { handleApiDebugSimulate(request); });
 
+    _server->on("/api/debug/continuous", HTTP_POST,
+        [this](AsyncWebServerRequest* request) { handleApiDebugContinuous(request); });
+
     // Serve static files from LittleFS - must come AFTER API routes
     _server->serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
 
@@ -268,6 +271,30 @@ void WebServer::handleApiDebugSimulate(AsyncWebServerRequest* request) {
     doc["status"] = "simulated";
     doc["input"] = input;
     doc["result"] = _tink->getLastCommand();
+
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
+}
+
+void WebServer::handleApiDebugContinuous(AsyncWebServerRequest* request) {
+    int count = 10;  // Default 10 signals
+
+    if (request->hasParam("count", true)) {
+        count = request->getParam("count", true)->value().toInt();
+        if (count < 1) count = 1;
+        if (count > 100) count = 100;  // Max 100 to prevent abuse
+    }
+
+    Serial.printf("WebServer: Sending continuous test pattern (%d signals)\n", count);
+
+    // Send continuous test signals
+    _tink->sendContinuousTest(count);
+
+    // Return success response
+    JsonDocument doc;
+    doc["status"] = "sent";
+    doc["count"] = count;
 
     String response;
     serializeJson(doc, response);

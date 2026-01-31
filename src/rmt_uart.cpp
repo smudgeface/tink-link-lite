@@ -78,54 +78,34 @@ void RmtUart::end() {
 
 size_t RmtUart::encodeByte(uint8_t byte, rmt_item32_t* items) {
     // UART frame: start bit (low) + 8 data bits (LSB first) + stop bit (high)
-    // We combine consecutive same-level bits into single RMT items
+    // Build array of 10 bit levels first, then encode as RMT transitions
 
     uint32_t duration = _ticksPerBit;
+    uint8_t bits[10];
+
+    // Build the bit sequence
+    bits[0] = 0;  // Start bit
+    for (int i = 0; i < 8; i++) {
+        bits[i + 1] = (byte >> i) & 1;  // Data bits LSB first
+    }
+    bits[9] = 1;  // Stop bit
+
+    // Now encode as RMT items using BOTH duration0 and duration1
+    // Each item encodes TWO bit periods to avoid gaps
+    // 10 bits = 5 pairs exactly
     size_t itemIdx = 0;
 
-    // Start with start bit (always low)
-    uint32_t currentDuration = duration;
-    uint8_t currentLevel = 0;  // Start bit is low
-
-    // Process 8 data bits, LSB first
-    for (int bit = 0; bit < 8; bit++) {
-        uint8_t bitValue = (byte >> bit) & 1;
-
-        if (bitValue == currentLevel) {
-            // Same level, extend current pulse
-            currentDuration += duration;
-        } else {
-            // Level change - store current pulse and start new one
-            items[itemIdx].duration0 = currentDuration;
-            items[itemIdx].level0 = currentLevel;
-            items[itemIdx].duration1 = 0;
-            items[itemIdx].level1 = 0;
-            itemIdx++;
-
-            currentDuration = duration;
-            currentLevel = bitValue;
-        }
-    }
-
-    // Stop bit (always high)
-    if (currentLevel == 1) {
-        // Last data bit was high, extend into stop bit
-        currentDuration += duration;
-        items[itemIdx].duration0 = currentDuration;
-        items[itemIdx].level0 = 1;
-        items[itemIdx].duration1 = 0;
-        items[itemIdx].level1 = 0;
-        itemIdx++;
-    } else {
-        // Last data bit was low, output it then add stop bit
-        items[itemIdx].duration0 = currentDuration;
-        items[itemIdx].level0 = 0;
-        items[itemIdx].duration1 = duration;  // Stop bit
-        items[itemIdx].level1 = 1;
+    for (int i = 0; i < 10; i += 2) {
+        items[itemIdx].duration0 = duration;
+        items[itemIdx].level0 = bits[i];
+        items[itemIdx].duration1 = duration;
+        items[itemIdx].level1 = bits[i + 1];
         itemIdx++;
     }
 
-    return itemIdx;
+    // All 10 bits encoded in 5 items
+    // The RMT will return to idle_level (HIGH) after transmission
+    return itemIdx;  // Returns 5 items
 }
 
 bool RmtUart::transmitItems(const rmt_item32_t* items, size_t count) {

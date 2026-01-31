@@ -6,6 +6,9 @@
 #include "wifi_manager.h"
 #include "web_server.h"
 
+// Blue LED on GPIO8 (shares with WS2812, but we'll just use the simple blue LED)
+#define BLUE_LED_PIN 8
+
 // Global instances
 ConfigManager configManager;
 RmtUart* rmtUart = nullptr;
@@ -18,6 +21,10 @@ void setup() {
     // Initialize serial for debug output
     Serial.begin(115200);
     delay(1000);  // Give USB CDC time to connect
+
+    // Initialize blue LED (turn it off initially)
+    pinMode(BLUE_LED_PIN, OUTPUT);
+    digitalWrite(BLUE_LED_PIN, LOW);
 
     Serial.println();
     Serial.println("========================================");
@@ -131,6 +138,26 @@ void loop() {
 
     // Process incoming Extron messages
     extron->update();
+
+    // Simple blue LED blink using digitalWrite
+    static unsigned long lastBlink = 0;
+    static bool ledOn = false;
+    unsigned long now = millis();
+
+    if (wifiManager.getState() == WifiManager::State::AP_ACTIVE) {
+        // Blink in AP mode (500ms interval)
+        if (now - lastBlink >= 500) {
+            lastBlink = now;
+            ledOn = !ledOn;
+            digitalWrite(BLUE_LED_PIN, ledOn ? HIGH : LOW);
+        }
+    } else if (wifiManager.getState() == WifiManager::State::CONNECTED) {
+        // Solid on when connected
+        digitalWrite(BLUE_LED_PIN, HIGH);
+    } else {
+        // Off for other states
+        digitalWrite(BLUE_LED_PIN, LOW);
+    }
 
     // Small delay to prevent tight loop
     delay(1);

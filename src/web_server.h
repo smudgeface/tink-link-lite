@@ -38,6 +38,7 @@ private:
     void handleApiSave(AsyncWebServerRequest* request);
     void handleApiDebugSend(AsyncWebServerRequest* request);
     void handleApiDebugSimulate(AsyncWebServerRequest* request);
+    void handleApiDebugContinuous(AsyncWebServerRequest* request);
     void handleNotFound(AsyncWebServerRequest* request);
 };
 

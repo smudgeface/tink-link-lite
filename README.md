@@ -1,5 +1,7 @@
 # TinkLink-Lite
 
+> ✅ **Status**: Fully implemented and tested with hardware
+
 A lightweight ESP32-C3 bridge between video switchers and the RetroTINK 4K.
 
 TinkLink-Lite automatically triggers RetroTINK 4K profile changes when your video switcher changes inputs. This allows for seamless, hands-free profile switching when you change between retro gaming consoles.
@@ -18,11 +20,18 @@ TinkLink-Lite automatically triggers RetroTINK 4K profile changes when your vide
 
 | Board | Notes |
 |-------|-------|
-| **ESP32-C3 Super Mini Plus** | Recommended. Red PCB with external U.FL antenna for better WiFi range |
+| **ESP32-C3 Super Mini Plus** | Recommended. Red PCB with external U.FL antenna for better WiFi range. [Board Details](https://www.espboards.dev/esp32/esp32-c3-super-mini-plus/) |
 | **ESP32-C3 Super Mini** | Blue PCB with onboard ceramic antenna |
 | **Seeed Studio XIAO ESP32-C3** | Compact form factor |
 
 **Important:** ESP32-C3 only supports **2.4GHz WiFi**. 5GHz networks will not work.
+
+### LED Status Indicator
+
+The onboard **blue LED** (GPIO8) indicates WiFi status:
+- **Blinking** (500ms interval) = Access Point mode active
+- **Solid on** = Connected to WiFi network
+- **Off** = Connecting or disconnected
 
 ### Pin Assignments
 
@@ -205,6 +214,7 @@ The web interface provides:
 |------|-----|-------------|
 | Status | `/` | Current input, last command, WiFi status, trigger list |
 | WiFi Config | `/config.html` | Scan networks, connect, save credentials |
+| Debug | `/debug.html` | Send raw commands, simulate input changes, continuous test signals |
 
 ### API Endpoints
 
@@ -215,6 +225,9 @@ The web interface provides:
 | `/api/connect` | POST | Connect to network (params: ssid, password) |
 | `/api/disconnect` | POST | Disconnect from WiFi |
 | `/api/save` | POST | Save WiFi credentials (params: ssid, password) |
+| `/api/debug/send` | POST | Send raw command to RetroTINK (param: command) |
+| `/api/debug/simulate` | POST | Simulate Extron input change (param: input) |
+| `/api/debug/continuous` | POST | Send continuous test signals (param: count) |
 
 ## Troubleshooting
 
@@ -258,9 +271,10 @@ The web interface provides:
 
 The RetroTINK serial communication uses the ESP32's RMT (Remote Control) peripheral for precise bit-banging at 9600 baud. This approach:
 
-- Provides accurate timing independent of CPU load
-- Supports open-drain output for compatibility
+- Provides accurate timing independent of CPU load (104µs per bit, 0.15% error)
+- Encodes bits in pairs to avoid inter-item glitches
 - Includes ESP32-C3 workaround for idle level initialization bug
+- **Verified with oscilloscope**: Clean UART waveform at 9600 baud
 
 ### Memory Usage
 

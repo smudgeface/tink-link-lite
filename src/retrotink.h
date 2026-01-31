@@ -44,6 +44,7 @@ public:
     void sendSvsCommand(int profile);
     void sendRemoteCommand(int profile);
     void sendRawCommand(const char* cmd);
+    void sendContinuousTest(int count = 10);  // Send multiple test signals for scope triggering
 
     // Get last command sent
     const String& getLastCommand() const { return _lastCommand; }

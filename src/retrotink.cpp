@@ -114,3 +114,13 @@ void RetroTink::sendRawCommand(const char* cmd) {
     Serial.printf("RetroTink TX (raw): [%s]\n", cmd);
     _uart->writeLine(cmd);
 }
+
+void RetroTink::sendContinuousTest(int count) {
+    Serial.printf("RetroTink: Sending %d test signals for scope triggering\n", count);
+    for (int i = 0; i < count; i++) {
+        _uart->writeLine("TEST");
+        delay(100);  // 100ms between signals for easy triggering
+    }
+    _lastCommand = "Continuous test pattern";
+    Serial.println("RetroTink: Continuous test complete");
+}
