@@ -1,0 +1,186 @@
+#include "web_server.h"
+#include "wifi_manager.h"
+#include "config_manager.h"
+#include "extron_sw_vga.h"
+#include "retrotink.h"
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+
+WebServer::WebServer(uint16_t port)
+    : _server(new AsyncWebServer(port))
+    , _wifi(nullptr)
+    , _config(nullptr)
+    , _extron(nullptr)
+    , _tink(nullptr)
+{
+}
+
+WebServer::~WebServer() {
+    delete _server;
+}
+
+void WebServer::begin(WifiManager* wifi, ConfigManager* config, ExtronSwVga* extron, RetroTink* tink) {
+    _wifi = wifi;
+    _config = config;
+    _extron = extron;
+    _tink = tink;
+
+    setupRoutes();
+    _server->begin();
+
+    Serial.println("WebServer: Started on port 80");
+}
+
+void WebServer::end() {
+    _server->end();
+}
+
+void WebServer::setupRoutes() {
+    // Serve static files from LittleFS
+    _server->serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
+
+    // API endpoints
+    _server->on("/api/status", HTTP_GET,
+        [this](AsyncWebServerRequest* request) { handleApiStatus(request); });
+
+    _server->on("/api/scan", HTTP_GET,
+        [this](AsyncWebServerRequest* request) { handleApiScan(request); });
+
+    _server->on("/api/connect", HTTP_POST,
+        [this](AsyncWebServerRequest* request) { handleApiConnect(request); });
+
+    _server->on("/api/disconnect", HTTP_POST,
+        [this](AsyncWebServerRequest* request) { handleApiDisconnect(request); });
+
+    _server->on("/api/save", HTTP_POST,
+        [this](AsyncWebServerRequest* request) { handleApiSave(request); });
+
+    // Handle 404
+    _server->onNotFound(
+        [this](AsyncWebServerRequest* request) { handleNotFound(request); });
+}
+
+void WebServer::handleRoot(AsyncWebServerRequest* request) {
+    request->send(LittleFS, "/index.html", "text/html");
+}
+
+void WebServer::handleConfigPage(AsyncWebServerRequest* request) {
+    request->send(LittleFS, "/config.html", "text/html");
+}
+
+void WebServer::handleApiStatus(AsyncWebServerRequest* request) {
+    JsonDocument doc;
+
+    // WiFi status
+    doc["wifi"]["connected"] = _wifi->isConnected();
+    doc["wifi"]["ssid"] = _wifi->getSSID();
+    doc["wifi"]["ip"] = _wifi->getIP();
+    doc["wifi"]["rssi"] = _wifi->getRSSI();
+
+    const char* stateStr = "unknown";
+    switch (_wifi->getState()) {
+        case WifiManager::State::DISCONNECTED: stateStr = "disconnected"; break;
+        case WifiManager::State::CONNECTING: stateStr = "connecting"; break;
+        case WifiManager::State::CONNECTED: stateStr = "connected"; break;
+        case WifiManager::State::FAILED: stateStr = "failed"; break;
+    }
+    doc["wifi"]["state"] = stateStr;
+
+    // Extron status
+    doc["extron"]["currentInput"] = _extron->getCurrentInput();
+
+    // RetroTINK status
+    doc["tink"]["lastCommand"] = _tink->getLastCommand();
+
+    // Triggers
+    JsonArray triggersArray = doc["triggers"].to<JsonArray>();
+    for (const auto& trigger : _tink->getTriggers()) {
+        JsonObject triggerObj = triggersArray.add<JsonObject>();
+        triggerObj["input"] = trigger.extronInput;
+        triggerObj["profile"] = trigger.profile;
+        triggerObj["mode"] = trigger.mode == ProfileMode::SVS ? "SVS" : "Remote";
+        triggerObj["name"] = trigger.name;
+    }
+
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
+}
+
+void WebServer::handleApiScan(AsyncWebServerRequest* request) {
+    // Note: WiFi.scanNetworks() is blocking, which isn't ideal in an async context
+    // For a production system, you'd want to use async scanning
+    auto networks = _wifi->scanNetworks();
+
+    JsonDocument doc;
+    JsonArray networksArray = doc["networks"].to<JsonArray>();
+
+    for (const auto& net : networks) {
+        JsonObject netObj = networksArray.add<JsonObject>();
+        netObj["ssid"] = net.ssid;
+        netObj["rssi"] = net.rssi;
+        netObj["secure"] = net.encryptionType != WIFI_AUTH_OPEN;
+    }
+
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
+}
+
+void WebServer::handleApiConnect(AsyncWebServerRequest* request) {
+    String ssid;
+    String password;
+
+    if (request->hasParam("ssid", true)) {
+        ssid = request->getParam("ssid", true)->value();
+    }
+    if (request->hasParam("password", true)) {
+        password = request->getParam("password", true)->value();
+    }
+
+    if (ssid.length() == 0) {
+        request->send(400, "application/json", "{\"error\":\"SSID required\"}");
+        return;
+    }
+
+    Serial.printf("WebServer: Connect request for '%s'\n", ssid.c_str());
+
+    if (_wifi->connect(ssid, password)) {
+        request->send(200, "application/json", "{\"status\":\"connecting\"}");
+    } else {
+        request->send(500, "application/json", "{\"error\":\"Failed to start connection\"}");
+    }
+}
+
+void WebServer::handleApiDisconnect(AsyncWebServerRequest* request) {
+    _wifi->disconnect();
+    request->send(200, "application/json", "{\"status\":\"disconnected\"}");
+}
+
+void WebServer::handleApiSave(AsyncWebServerRequest* request) {
+    String ssid;
+    String password;
+
+    if (request->hasParam("ssid", true)) {
+        ssid = request->getParam("ssid", true)->value();
+    }
+    if (request->hasParam("password", true)) {
+        password = request->getParam("password", true)->value();
+    }
+
+    if (ssid.length() == 0) {
+        request->send(400, "application/json", "{\"error\":\"SSID required\"}");
+        return;
+    }
+
+    _config->setWifiCredentials(ssid, password);
+    if (_config->saveWifiConfig()) {
+        request->send(200, "application/json", "{\"status\":\"saved\"}");
+    } else {
+        request->send(500, "application/json", "{\"error\":\"Failed to save configuration\"}");
+    }
+}
+
+void WebServer::handleNotFound(AsyncWebServerRequest* request) {
+    request->send(404, "text/plain", "Not Found");
+}
