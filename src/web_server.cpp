@@ -36,10 +36,7 @@ void WebServer::end() {
 }
 
 void WebServer::setupRoutes() {
-    // Serve static files from LittleFS
-    _server->serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
-
-    // API endpoints
+    // API endpoints - register these BEFORE serveStatic to ensure they're matched first
     _server->on("/api/status", HTTP_GET,
         [this](AsyncWebServerRequest* request) { handleApiStatus(request); });
 
@@ -54,6 +51,9 @@ void WebServer::setupRoutes() {
 
     _server->on("/api/save", HTTP_POST,
         [this](AsyncWebServerRequest* request) { handleApiSave(request); });
+
+    // Serve static files from LittleFS - must come AFTER API routes
+    _server->serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
 
     // Handle 404
     _server->onNotFound(
