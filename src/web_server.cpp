@@ -83,8 +83,24 @@ void WebServer::handleApiStatus(AsyncWebServerRequest* request) {
         case WifiManager::State::CONNECTING: stateStr = "connecting"; break;
         case WifiManager::State::CONNECTED: stateStr = "connected"; break;
         case WifiManager::State::FAILED: stateStr = "failed"; break;
+        case WifiManager::State::AP_ACTIVE: stateStr = "ap_active"; break;
     }
     doc["wifi"]["state"] = stateStr;
+
+    const char* modeStr = "sta";
+    switch (_wifi->getMode()) {
+        case WifiManager::Mode::STA: modeStr = "sta"; break;
+        case WifiManager::Mode::AP: modeStr = "ap"; break;
+        case WifiManager::Mode::AP_STA: modeStr = "ap_sta"; break;
+    }
+    doc["wifi"]["mode"] = modeStr;
+
+    // Add AP info if in AP mode
+    if (_wifi->isAPActive()) {
+        auto apConfig = _wifi->getAPConfig();
+        doc["wifi"]["ap_ssid"] = apConfig.ssid;
+        doc["wifi"]["ap_ip"] = apConfig.ip.toString();
+    }
 
     // Extron status
     doc["extron"]["currentInput"] = _extron->getCurrentInput();
@@ -108,18 +124,33 @@ void WebServer::handleApiStatus(AsyncWebServerRequest* request) {
 }
 
 void WebServer::handleApiScan(AsyncWebServerRequest* request) {
-    // Note: WiFi.scanNetworks() is blocking, which isn't ideal in an async context
-    // For a production system, you'd want to use async scanning
-    auto networks = _wifi->scanNetworks();
-
     JsonDocument doc;
-    JsonArray networksArray = doc["networks"].to<JsonArray>();
 
-    for (const auto& net : networks) {
-        JsonObject netObj = networksArray.add<JsonObject>();
-        netObj["ssid"] = net.ssid;
-        netObj["rssi"] = net.rssi;
-        netObj["secure"] = net.encryptionType != WIFI_AUTH_OPEN;
+    // Check if scan is complete
+    if (_wifi->isScanComplete()) {
+        // Get results
+        auto networks = _wifi->getScanResults();
+
+        doc["status"] = "complete";
+        JsonArray networksArray = doc["networks"].to<JsonArray>();
+
+        for (const auto& net : networks) {
+            JsonObject netObj = networksArray.add<JsonObject>();
+            netObj["ssid"] = net.ssid;
+            netObj["rssi"] = net.rssi;
+            netObj["secure"] = net.encryptionType != WIFI_AUTH_OPEN;
+        }
+
+        // Start a new scan for next time
+        _wifi->startScan();
+    } else {
+        // Try to start a new scan
+        if (_wifi->startScan()) {
+            doc["status"] = "scanning";
+        } else {
+            doc["status"] = "scanning";  // Already in progress
+        }
+        doc["networks"] = JsonArray();
     }
 
     String response;

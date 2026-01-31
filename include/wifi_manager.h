@@ -8,21 +8,38 @@
 #include <vector>
 
 // WiFi connection manager
-// Station mode only (no AP/captive portal)
+// Supports Station mode with AP fallback for configuration
 
 class WifiManager {
 public:
+    enum class Mode {
+        STA,        // Station mode only
+        AP,         // Access Point mode only
+        AP_STA      // Both modes simultaneously
+    };
+
     enum class State {
         DISCONNECTED,
         CONNECTING,
         CONNECTED,
-        FAILED
+        FAILED,
+        AP_ACTIVE   // Access Point is active
     };
 
     struct NetworkInfo {
         String ssid;
         int32_t rssi;
         uint8_t encryptionType;
+    };
+
+    struct APConfig {
+        String ssid;           // Generated from MAC
+        String password;       // Empty = open network
+        IPAddress ip;          // AP IP address
+        IPAddress gateway;     // Gateway address
+        IPAddress subnet;      // Subnet mask
+        IPAddress dhcpStart;   // DHCP range start
+        IPAddress dhcpEnd;     // DHCP range end
     };
 
     using StateChangeCallback = std::function<void(State state)>;
@@ -32,38 +49,58 @@ public:
     bool begin(const String& hostname = "tinklink");
     void end();
 
-    // Connection management
+    // Connection management (Station mode)
     bool connect(const String& ssid, const String& password);
     void disconnect();
+
+    // Access Point management
+    bool startAccessPoint();
+    void stopAccessPoint();
+    bool isAPActive() const { return _state == State::AP_ACTIVE; }
 
     // Update - call from loop() to handle connection state
     void update();
 
     // Network scanning
-    std::vector<NetworkInfo> scanNetworks();
+    bool startScan();  // Start async scan, returns false if already scanning
+    bool isScanComplete();  // Check if scan is done
+    std::vector<NetworkInfo> getScanResults();  // Get results and clear scan
 
     // State
     State getState() const { return _state; }
+    Mode getMode() const { return _mode; }
     bool isConnected() const { return _state == State::CONNECTED; }
     String getIP() const;
     String getSSID() const;
     int getRSSI() const;
+    APConfig getAPConfig() const { return _apConfig; }
 
     // Callback
     void onStateChange(StateChangeCallback callback);
 
 private:
     State _state;
+    Mode _mode;
     String _hostname;
     String _ssid;
     String _password;
     unsigned long _connectStartTime;
-    static const unsigned long CONNECT_TIMEOUT_MS = 30000;
+    int _retryCount;
+    unsigned long _retryDelayMs;
+    unsigned long _lastRetryTime;
 
+    static const unsigned long CONNECT_TIMEOUT_MS = 30000;
+    static const int MAX_RETRIES = 3;
+    static const unsigned long BASE_RETRY_DELAY_MS = 30000;  // 30s, 60s, 120s
+
+    APConfig _apConfig;
     StateChangeCallback _stateCallback;
 
     void setState(State newState);
     void setupMDNS();
+    void generateAPConfig();
+    void handleRetryLogic();
+    unsigned long getRetryDelay(int retryCount);
 };
 
 #endif // WIFI_MANAGER_H

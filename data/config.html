@@ -20,6 +20,10 @@
         <div class="card">
             <h2>Current Connection</h2>
             <div class="status-item">
+                <span class="status-label">Mode</span>
+                <span class="status-value" id="wifi-mode">--</span>
+            </div>
+            <div class="status-item">
                 <span class="status-label">Status</span>
                 <span class="status-value" id="wifi-status">--</span>
             </div>
@@ -30,6 +34,16 @@
             <div class="status-item">
                 <span class="status-label">IP Address</span>
                 <span class="status-value" id="wifi-ip">--</span>
+            </div>
+            <div id="ap-info" style="display: none;">
+                <div class="status-item">
+                    <span class="status-label">AP SSID</span>
+                    <span class="status-value" id="ap-ssid">--</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">AP IP</span>
+                    <span class="status-value" id="ap-ip">--</span>
+                </div>
             </div>
             <div class="btn-row">
                 <button class="secondary" onclick="disconnect()">Disconnect</button>
@@ -80,8 +94,21 @@
                     wifiStatus.textContent = data.wifi.state;
                     wifiStatus.className = 'status-value ' + data.wifi.state;
 
+                    const wifiMode = document.getElementById('wifi-mode');
+                    wifiMode.textContent = data.wifi.mode ? data.wifi.mode.toUpperCase() : '--';
+
                     document.getElementById('wifi-ssid').textContent = data.wifi.ssid || '--';
                     document.getElementById('wifi-ip').textContent = data.wifi.ip || '--';
+
+                    // Show AP info if in AP mode
+                    const apInfo = document.getElementById('ap-info');
+                    if (data.wifi.mode === 'ap' && data.wifi.ap_ssid) {
+                        document.getElementById('ap-ssid').textContent = data.wifi.ap_ssid;
+                        document.getElementById('ap-ip').textContent = data.wifi.ap_ip;
+                        apInfo.style.display = 'block';
+                    } else {
+                        apInfo.style.display = 'none';
+                    }
                 })
                 .catch(err => console.error('Failed to fetch status:', err));
         }
@@ -90,24 +117,33 @@
             const list = document.getElementById('network-list');
             list.innerHTML = '<div class="loading"><span class="spinner"></span>Scanning...</div>';
 
-            fetch('/api/scan')
-                .then(response => response.json())
-                .then(data => {
-                    if (data.networks && data.networks.length > 0) {
-                        list.innerHTML = data.networks.map(n => `
-                            <div class="network-item" onclick="selectNetwork('${n.ssid.replace(/'/g, "\\'")}')">
-                                <span class="network-ssid">${n.ssid}${n.secure ? ' 🔒' : ''}</span>
-                                <span class="network-signal">${n.rssi} dBm</span>
-                            </div>
-                        `).join('');
-                    } else {
-                        list.innerHTML = '<div class="loading">No networks found</div>';
-                    }
-                })
-                .catch(err => {
-                    list.innerHTML = '<div class="loading">Scan failed</div>';
-                    console.error('Scan failed:', err);
-                });
+            function pollScan() {
+                fetch('/api/scan')
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'complete') {
+                            if (data.networks && data.networks.length > 0) {
+                                list.innerHTML = data.networks.map(n => `
+                                    <div class="network-item" onclick="selectNetwork('${n.ssid.replace(/'/g, "\\'")}')">
+                                        <span class="network-ssid">${n.ssid}${n.secure ? ' 🔒' : ''}</span>
+                                        <span class="network-signal">${n.rssi} dBm</span>
+                                    </div>
+                                `).join('');
+                            } else {
+                                list.innerHTML = '<div class="loading">No networks found</div>';
+                            }
+                        } else if (data.status === 'scanning') {
+                            // Poll again in 1 second
+                            setTimeout(pollScan, 1000);
+                        }
+                    })
+                    .catch(err => {
+                        list.innerHTML = '<div class="loading">Scan failed</div>';
+                        console.error('Scan failed:', err);
+                    });
+            }
+
+            pollScan();
         }
 
         function selectNetwork(ssid) {

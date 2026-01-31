@@ -86,16 +86,21 @@ void setup() {
             case WifiManager::State::FAILED:
                 Serial.println("WiFi: Connection failed");
                 break;
+            case WifiManager::State::AP_ACTIVE:
+                Serial.println("WiFi: Access Point active");
+                break;
         }
     });
 
-    // Auto-connect if credentials are saved
+    // Auto-connect if credentials are saved, otherwise start AP mode
     if (configManager.hasWifiCredentials()) {
         Serial.printf("Attempting to connect to saved network: %s\n",
                       wifiConfig.ssid.c_str());
         wifiManager.connect(wifiConfig.ssid, wifiConfig.password);
     } else {
-        Serial.println("No WiFi credentials saved - configure via serial or web interface");
+        Serial.println("No WiFi credentials saved - starting Access Point mode");
+        Serial.println("Connect to the AP and configure WiFi via web interface");
+        wifiManager.startAccessPoint();
     }
 
     // Initialize web server
@@ -112,7 +117,11 @@ void setup() {
     Serial.printf("  Extron TX:    GPIO%d\n", extronConfig.txPin);
     Serial.printf("  Extron RX:    GPIO%d\n", extronConfig.rxPin);
     Serial.println();
-    Serial.println("Web interface: http://tinklink.local");
+    if (wifiManager.isAPActive()) {
+        Serial.printf("Web interface: http://%s\n", wifiManager.getIP().c_str());
+    } else {
+        Serial.println("Web interface: http://tinklink.local");
+    }
     Serial.println();
 }
 
