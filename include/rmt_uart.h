@@ -2,7 +2,7 @@
 #define RMT_UART_H
 
 #include <Arduino.h>
-#include <driver/rmt_tx.h>
+#include <driver/rmt.h>
 
 // RMT-based UART for RetroTINK 4K communication
 // Uses ESP32 RMT peripheral for precise bit-banging at 9600 baud
@@ -29,13 +29,11 @@ private:
     uint32_t _baud;
     bool _isOpen;
 
-    rmt_channel_handle_t _rmtChannel;
-    rmt_encoder_handle_t _rmtEncoder;
-
+    rmt_channel_t _rmtChannel;
     uint32_t _ticksPerBit;
 
-    void encodeByte(uint8_t byte, rmt_symbol_word_t* symbols, size_t* symbolCount);
-    bool transmitSymbols(const rmt_symbol_word_t* symbols, size_t count);
+    size_t encodeByte(uint8_t byte, rmt_item32_t* items);
+    bool transmitItems(const rmt_item32_t* items, size_t count);
 };
 
 #endif // RMT_UART_H
