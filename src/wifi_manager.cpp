@@ -63,6 +63,12 @@ bool WifiManager::connect(const String& ssid, const String& password) {
 }
 
 void WifiManager::disconnect() {
+    // Don't allow disconnect in AP mode - doesn't make sense
+    if (_mode == Mode::AP) {
+        Serial.println("WifiManager: Cannot disconnect in AP mode - use stopAccessPoint() instead");
+        return;
+    }
+
     WiFi.disconnect(true);
     setState(State::DISCONNECTED);
     Serial.println("WifiManager: Disconnected");
@@ -278,6 +284,8 @@ void WifiManager::stopAccessPoint() {
         WiFi.softAPdisconnect(true);
         WiFi.mode(WIFI_STA);
         _mode = Mode::STA;
+        _retryCount = 0;  // Reset retry counter for fresh STA connection
+        _retryDelayMs = 0;
         setState(State::DISCONNECTED);
     }
 }

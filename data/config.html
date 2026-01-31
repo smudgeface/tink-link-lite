@@ -45,7 +45,7 @@
                     <span class="status-value" id="ap-ip">--</span>
                 </div>
             </div>
-            <div class="btn-row">
+            <div class="btn-row" id="disconnect-btn-row" style="display: none;">
                 <button class="secondary" onclick="disconnect()">Disconnect</button>
             </div>
         </div>
@@ -108,6 +108,14 @@
                         apInfo.style.display = 'block';
                     } else {
                         apInfo.style.display = 'none';
+                    }
+
+                    // Show disconnect button only in STA mode when connected or connecting
+                    const disconnectBtn = document.getElementById('disconnect-btn-row');
+                    if (data.wifi.mode === 'sta' && (data.wifi.state === 'connected' || data.wifi.state === 'connecting')) {
+                        disconnectBtn.style.display = 'block';
+                    } else {
+                        disconnectBtn.style.display = 'none';
                     }
                 })
                 .catch(err => console.error('Failed to fetch status:', err));
