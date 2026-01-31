@@ -53,6 +53,13 @@ TinkLink-Lite automatically triggers RetroTINK 4K profile changes when your vide
    - [VS Code](https://code.visualstudio.com/) with [PlatformIO IDE extension](https://platformio.org/install/ide?install=vscode) (recommended)
    - [PlatformIO Core CLI](https://platformio.org/install/cli)
 
+   **Note:** If using PlatformIO Core CLI, add it to your PATH:
+   ```bash
+   # Add to ~/.zshrc or ~/.bashrc
+   export PATH="$HOME/.platformio/penv/bin:$PATH"
+   ```
+   Then reload your shell or run `source ~/.zshrc` (or `~/.bashrc`).
+
 2. **USB-C cable** - To connect the ESP32-C3 to your computer
 
 3. **2.4GHz WiFi network** - For web interface access
@@ -65,18 +72,7 @@ TinkLink-Lite automatically triggers RetroTINK 4K profile changes when your vide
    cd tink-link-lite
    ```
 
-2. **Configure WiFi credentials:**
-
-   Create `data/wifi.json` with your network details:
-   ```json
-   {
-       "ssid": "YourNetworkName",
-       "password": "YourPassword",
-       "hostname": "tinklink"
-   }
-   ```
-
-3. **Configure triggers (optional):**
+2. **Configure triggers (optional):**
 
    Edit `data/config.json` to map Extron inputs to RetroTINK profiles:
    ```json
@@ -93,7 +89,7 @@ TinkLink-Lite automatically triggers RetroTINK 4K profile changes when your vide
    }
    ```
 
-4. **Build and upload:**
+3. **Build and upload:**
 
    **Using VS Code + PlatformIO:**
    - Open the project folder in VS Code
@@ -117,9 +113,18 @@ TinkLink-Lite automatically triggers RetroTINK 4K profile changes when your vide
    pio device monitor
    ```
 
-5. **Verify installation:**
+   **Note:** If `pio` is not in your PATH, use the full path:
+   ```bash
+   ~/.platformio/penv/bin/platformio run -t upload
+   ```
+   Or add an alias to your shell config:
+   ```bash
+   alias pio='~/.platformio/penv/bin/platformio'
+   ```
 
-   Open serial monitor (115200 baud) to see boot messages:
+4. **Configure WiFi:**
+
+   On first boot (no saved credentials), the device starts in AP mode:
    ```
    ========================================
      TinkLink-Lite v1.0.0
@@ -129,12 +134,25 @@ TinkLink-Lite automatically triggers RetroTINK 4K profile changes when your vide
    [1/6] Initializing configuration... ✓
    [2/6] Initializing RetroTINK UART... ✓
    ...
-   WiFi: Connected!
-   WifiManager: Connected to 'YourNetwork' - IP: 192.168.x.x
+   No WiFi credentials saved - starting Access Point mode
+   ========================================
+     Access Point Active
+   ========================================
+     SSID:     TinkLink-9088B0
+     IP:       192.168.1.1
+     Security: Open (no password)
    ```
 
-6. **Access web interface:**
-   - http://tinklink.local (mDNS)
+   **To configure WiFi:**
+   - Connect to the `TinkLink-XXXXXX` network
+   - Browse to `http://192.168.1.1`
+   - Click "Scan" to find your network
+   - Select your network, enter password, click "Save & Connect"
+   - Device will switch to Station mode and connect
+
+5. **Access web interface:**
+   - After WiFi configured: `http://tinklink.local` (mDNS)
+   - In AP mode: `http://192.168.1.1`
    - Or use the IP address shown in serial output
 
 ## Configuration
@@ -156,9 +174,28 @@ Triggers define how Extron input changes map to RetroTINK profile switches.
 
 ### WiFi Configuration
 
-WiFi can be configured by:
-1. Editing `data/wifi.json` and re-uploading filesystem
-2. Using the web interface at `/config.html` (if already connected)
+WiFi can be configured in three ways:
+
+1. **Access Point Mode (Easiest)** - If no WiFi credentials are saved:
+   - Device automatically starts AP mode on boot
+   - Connect to `TinkLink-XXXXXX` network (XXXXXX = last 6 chars of MAC address)
+   - Browse to `http://192.168.1.1`
+   - Use web interface to scan and connect to your network
+
+2. **Web Interface** - If already connected:
+   - Navigate to `/config.html`
+   - Scan networks, enter credentials, and save
+
+3. **Manual Configuration** - Edit `data/wifi.json` and re-upload filesystem:
+   ```json
+   {
+       "ssid": "YourNetwork",
+       "password": "YourPassword",
+       "hostname": "tinklink"
+   }
+   ```
+
+**AP Fallback:** If the device fails to connect after 3 attempts (~60 seconds), it automatically falls back to AP mode for reconfiguration.
 
 ## Web Interface
 
@@ -195,6 +232,7 @@ The web interface provides:
 - Check serial output for error codes:
   - Status 1: `WL_NO_SSID_AVAIL` - Network not found
   - Status 4: `WL_CONNECT_FAILED` - Wrong password or auth failure
+- **Automatic fallback:** After 3 failed attempts (~60 seconds), the device automatically switches to AP mode for reconfiguration
 
 ### mDNS not working
 
