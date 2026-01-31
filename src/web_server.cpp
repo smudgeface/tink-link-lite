@@ -52,6 +52,13 @@ void WebServer::setupRoutes() {
     _server->on("/api/save", HTTP_POST,
         [this](AsyncWebServerRequest* request) { handleApiSave(request); });
 
+    // Debug endpoints
+    _server->on("/api/debug/send", HTTP_POST,
+        [this](AsyncWebServerRequest* request) { handleApiDebugSend(request); });
+
+    _server->on("/api/debug/simulate", HTTP_POST,
+        [this](AsyncWebServerRequest* request) { handleApiDebugSimulate(request); });
+
     // Serve static files from LittleFS - must come AFTER API routes
     _server->serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
 
@@ -210,6 +217,61 @@ void WebServer::handleApiSave(AsyncWebServerRequest* request) {
     } else {
         request->send(500, "application/json", "{\"error\":\"Failed to save configuration\"}");
     }
+}
+
+void WebServer::handleApiDebugSend(AsyncWebServerRequest* request) {
+    String command;
+
+    if (request->hasParam("command", true)) {
+        command = request->getParam("command", true)->value();
+    }
+
+    if (command.length() == 0) {
+        request->send(400, "application/json", "{\"error\":\"Command required\"}");
+        return;
+    }
+
+    Serial.printf("WebServer: Debug command: %s\n", command.c_str());
+
+    // Send command to RetroTINK
+    _tink->sendRawCommand(command.c_str());
+
+    // Return success response
+    JsonDocument doc;
+    doc["status"] = "sent";
+    doc["command"] = command;
+
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
+}
+
+void WebServer::handleApiDebugSimulate(AsyncWebServerRequest* request) {
+    int input = 0;
+
+    if (request->hasParam("input", true)) {
+        input = request->getParam("input", true)->value().toInt();
+    }
+
+    if (input < 1 || input > 16) {
+        request->send(400, "application/json", "{\"error\":\"Input must be 1-16\"}");
+        return;
+    }
+
+    Serial.printf("WebServer: Simulating Extron input change: %d\n", input);
+
+    // Simulate the input change by calling the RetroTINK handler directly
+    _tink->onExtronInputChange(input);
+
+    // Return success response
+    JsonDocument doc;
+    doc["status"] = "simulated";
+    doc["input"] = input;
+    doc["result"] = _tink->getLastCommand();
+
+    String response;
+    serializeJson(doc, response);
+    request->send(200, "application/json", response);
 }
 
 void WebServer::handleNotFound(AsyncWebServerRequest* request) {

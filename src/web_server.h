@@ -36,6 +36,8 @@ private:
     void handleApiConnect(AsyncWebServerRequest* request);
     void handleApiDisconnect(AsyncWebServerRequest* request);
     void handleApiSave(AsyncWebServerRequest* request);
+    void handleApiDebugSend(AsyncWebServerRequest* request);
+    void handleApiDebugSimulate(AsyncWebServerRequest* request);
     void handleNotFound(AsyncWebServerRequest* request);
 };
 
